@@ -2,6 +2,10 @@
 
 An internal monthly performance check-in workspace for a 20-person team across **Engineering**, **Design**, **Product**, and **Operations**. Managers can track review completion, score team members across **Output Quality**, **Attendance**, and **Teamwork**, run AI consistency checks on draft feedback, and ask plain-English HR questions. Employees can view their dimension averages, an AI 3-month growth summary with concrete coaching tips, and their chronological monthly check-in timeline.
 
+### Live Links
+- **Live Hosted App:** [https://crystal-people-lite-1.onrender.com/](https://crystal-people-lite-1.onrender.com/) *(Note: Hosted on Render's free tier—please allow ~30–50 seconds for the server to wake up on the first visit).*
+- **GitHub Repository:** [https://github.com/himadridas613/Crystal-People-Lite-](https://github.com/himadridas613/Crystal-People-Lite-)
+
 ---
 
 ## 1. Setup & Environment Variables
