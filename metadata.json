@@ -1,0 +1,6 @@
+{
+  "name": "Crystal People (Lite)",
+  "description": "Internal monthly performance check-in, team review dashboard, and AI feedback workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
