@@ -1,6 +1,6 @@
 # Crystal People (Lite)
 
-An internal monthly performance check-in workspace for a 20-person team across **Engineering**, **Design**, **Product**, and **Operations**. Managers can track review completion, score team members across Output Quality, Attendance, and Teamwork, run AI consistency checks on draft feedback, and ask plain-English HR questions. Employees can view their dimension averages, an AI 3-month growth summary with concrete coaching tips, and their chronological monthly check-in timeline.
+An internal monthly performance check-in workspace for a 20-person team across **Engineering**, **Design**, **Product**, and **Operations**. Managers can track review completion, score team members across **Output Quality**, **Attendance**, and **Teamwork**, run AI consistency checks on draft feedback, and ask plain-English HR questions. Employees can view their dimension averages, an AI 3-month growth summary with concrete coaching tips, and their chronological monthly check-in timeline.
 
 ---
 
@@ -8,7 +8,7 @@ An internal monthly performance check-in workspace for a 20-person team across *
 
 ### Prerequisites
 - **Node.js** `20+` (or `22+`)
-- An AI API key: either **Groq (`GROQ_API_KEY`)** using `openai/gpt-oss-120b` or **Google Gemini (`GEMINI_API_KEY`)** using `gemini-4-hydrogen`
+- A free AI API key: either **Groq (`GROQ_API_KEY`)** or **Google Gemini (`GEMINI_API_KEY`)**
 - *(Optional)* A **Supabase** project (`NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY`). When Supabase credentials are omitted, the Express backend runs out of the box with a persistent local JSON data store (`data/crystal-people.json`) pre-seeded with all 20 employees and 3 months of historical check-ins.
 
 ### Environment Variables
@@ -20,8 +20,8 @@ GROQ_API_KEY="your-groq-api-key"
 GEMINI_API_KEY="your-gemini-api-key"
 
 # Optional: Connect to Supabase PostgreSQL
-NEXT_PUBLIC_SUPABASE_URL="https://your-project-ref.supabase.co"
-NEXT_PUBLIC_SUPABASE_ANON_KEY="your-supabase-anon-key"
+NEXT_PUBLIC_SUPABASE_URL="[https://your-project-ref.supabase.co](https://your-project-ref.supabase.co)"
+NEXT_PUBLIC_SUPABASE_ANON_KEY="your-supabase-publishable-or-anon-key"
 
 # Runtime URL
 APP_URL="http://localhost:3000"
@@ -51,52 +51,68 @@ NODE_ENV=production npm start
 
 ## 2. Architecture Overview & Database Schema
 
-### Stack
-- **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide React icons.
-- **Backend API**: Express (`server.ts`) mounting Vite in development and serving static assets in production, with all AI and data mutations routed through `/api/*` so `GEMINI_API_KEY` stays strictly server-side.
-- **Database**: Supabase PostgreSQL (`@supabase/supabase-js`) when configured, with automatic persistent local storage fallback (`src/server/store.ts`).
-- **AI Engine**: Google Gemini (`@google/genai` SDK using `gemini-4-hydrogen` with structured JSON `responseSchema`).
+### System Architecture
 
-### API Endpoints
-- `GET /api/employees` — Lists all 20 team members and the active check-in cycle (`2026-12`).
-- `GET /api/reviews?employeeId=...` — Retrieves monthly reviews (all or scoped to an employee).
-- `POST /api/reviews` — Validates (`1–5` integers, `YYYY-MM` month, comment length) and upserts a monthly check-in.
-- `POST /api/ai/check-review` — Evaluates score–comment consistency and returns structured reasoning, an optional `ai_flag`, and a one-click constructive comment rewrite.
-- `POST /api/ai/hr-assistant` — Grounds manager natural-language questions against the live employee & review dataset.
-- `POST /api/ai/employee-summary` — Generates an employee's 3-month trajectory summary and 2 actionable improvement tips.
+```mermaid
+flowchart LR
+    subgraph Client["Frontend (React 19 + Vite + Tailwind)"]
+        M["Manager Workspace<br/>(Scoring, AI Audit, HR Q&A)"]
+        E["Employee Workspace<br/>(Timeline & 3-Month AI Summary)"]
+    end
+
+    subgraph Server["Backend (Express server.ts)"]
+        API["REST API Routes (/api/*)<br/>Server-Side Key Protection"]
+    end
+
+    subgraph Storage["Persistence Layer"]
+        SB[("Supabase PostgreSQL<br/>(employees & reviews)")]
+        JSON[("Local JSON Store<br/>(data/crystal-people.json)")]
+    end
+
+    subgraph AI["AI Layer (Free Tier)"]
+        LLM["Groq / Google Gemini API"]
+    end
+
+    M -->|HTTP / JSON| API
+    E -->|HTTP / JSON| API
+    API <-->|Primary DB| SB
+    API <-.->|Automatic Fallback| JSON
+    API <-->|Prompt & Context| LLM
+```
+
+### Stack & Data Flow
+- **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide React icons.
+- **Backend API**: Express (`server.ts`) mounting Vite in development and serving static assets in production. All AI calls and database mutations route through `/api/*` so `GROQ_API_KEY` and `GEMINI_API_KEY` stay strictly server-side.
+- **Dual-Mode Persistence**: Connects to **Supabase PostgreSQL** when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are configured, and seamlessly falls back to a local JSON file (`data/crystal-people.json`) when running without external DB credentials.
+- **AI Integration**: Server-side endpoints handle score-comment consistency auditing, plain-English HR Q&A over live review records, and 3-month employee coaching summaries.
 
 ### Database Schema (`supabase/schema.sql`)
-- **`employees`**
-  - `id` (`uuid`, primary key)
-  - `name` (`text`, not null)
-  - `role_title` (`text`, not null)
-  - `department` (`text`, `Engineering | Design | Product | Operations`)
-  - `avatar_initials` (`text`, not null)
-- **`reviews`**
-  - `id` (`uuid`, primary key)
-  - `employee_id` (`uuid`, foreign key -> `employees.id` ON DELETE CASCADE)
-  - `review_month` (`text`, `YYYY-MM` format, unique per `(employee_id, review_month)`)
-  - `output_quality` (`int`, `1..5`)
-  - `attendance` (`int`, `1..5`)
-  - `teamwork` (`int`, `1..5`)
-  - `comment` (`text`, not null)
-  - `ai_flag` (`text`, nullable)
-  - `created_at` (`timestamptz`, default `now()`)
+
+| Table | Key Columns | Purpose |
+| :--- | :--- | :--- |
+| `employees` | `id` (uuid PK), `name`, `role_title`, `department`, `avatar_initials` | Stores the 20 team members across Engineering, Design, Product, and Operations |
+| `reviews` | `id` (uuid PK), `employee_id` (FK), `review_month`, `output_quality` (1–5), `attendance` (1–5), `teamwork` (1–5), `comment`, `ai_flag`, `created_at` | Stores monthly check-in scores, manager feedback, and AI consistency flags |
 
 ---
 
-## 3. Technical Reflection Note
+## 3. Key Features
 
-### Why These AI Features Were Chosen
-Most HR tools add superficial "AI magic" buttons that rewrite generic praise without addressing real performance management pain points. Crystal People (Lite) focuses on two high-leverage friction points:
+- **Role-Based Session Switcher**: Instant 1-click access as either the Team Manager or any of the 20 employees, persisted via `localStorage` for frictionless evaluation.
+- **Manager Dashboard**: Live completion tracking (`Reviewed` vs. `Pending`), team average score cards, interactive 1–5 rating selectors across three dimensions, and written feedback submission.
+- **Employee Dashboard**: Personal dimension averages and a vertical chronological timeline of past monthly scores and manager notes.
+- **AI Consistency Auditor & Feedback Enhancer**: Flags mismatches between numeric ratings (1–5) and written feedback (e.g., low scores paired with vague praise) and suggests clearer, actionable comments.
+- **Natural-Language HR Assistant & 3-Month Growth Summary**: Lets managers ask questions like *"Who hasn't been reviewed this month?"* while giving employees tailored growth insights from their 3-month review history.
 
-1. **Score–Comment Consistency Checking at Authoring Time (`AI Check & Polish`)**:
-   Managers often rush monthly reviews—entering a `2/5` score in Attendance or Teamwork while writing *"Great job this month!"* or a two-word note. That creates painful surprises for employees during compensation or promotion cycles and leaves no actionable path forward. By validating numeric scores against written sentiment *before* submission and offering a one-click constructive rewrite, AI acts as a calibration guardrail rather than a vanity writer.
-2. **Grounded Team Q&A & Multi-Month Trajectory Coaching (`Ask HR AI` & `3-Month Growth Summary`)**:
-   Instead of requiring managers to export CSVs to answer operational questions (*"Who hasn't been reviewed this month?"* or *"Who needs teamwork coaching?"*), the HR Assistant queries the structured review state directly with strict JSON schema output. On the employee side, synthesizing 3 months of manager notes into 2 concrete habits turns static historical ratings into forward-looking development guidance.
+---
 
-### What Would Be Added With More Time
-- **Supabase Auth + Row-Level Security (RLS)**: Replace the 1-click evaluator persona switcher with authenticated sessions and PostgreSQL RLS policies so employees can only `SELECT` their own `reviews` rows while managers can `INSERT/UPDATE` only their direct reports.
-- **Automated Monthly Reminders**: A scheduled cron/Edge Function on the 25th of each month that posts pending review digests to Slack or email for managers with incomplete check-ins.
-- **Goal / OKR Linking & Self-Reflections**: Allow employees to log a 2-bullet self-reflection and quarterly OKRs alongside each check-in so manager reviews stay anchored to agreed milestones.
-- **Calibration & Audit History**: Track edit history on updated reviews and surface department-level rating distributions to catch score drift across managers.
+## 4. Technical Reflection Note
+
+### Why I Used AI This Way
+Rather than adding a generic chatbot widget, AI is embedded directly into high-friction review workflows where it adds measurable decision support:
+1. **Preventing Low-Signal Feedback (Manager Side)**: Managers often rush monthly check-ins, leaving vague comments or mismatched scores (such as a `2/5` rating with *"Doing okay"*). Auditing score-comment alignment before submission improves feedback quality for the employee.
+2. **Zero-UI Reporting & Coaching Synthesis**: Plain-English HR Q&A eliminates the need for complex multi-filter tables on a 20-person team, while the 3-month employee summary turns isolated monthly notes into clear, actionable career progression steps.
+
+### What I Would Improve With More Time
+- **Authentication & Row-Level Security (RLS)**: Replace the quick profile switcher with Supabase Auth (SSO/Magic Links) and enforce PostgreSQL RLS policies so employees can strictly read only their own review rows.
+- **Automated Review Cadence & Notifications**: Add scheduled Slack or email reminders a few days before month-end for any employees still marked `Pending`.
+- **360° & Self-Reflection Check-Ins**: Allow employees to submit a brief self-assessment before the manager scores them, and link monthly check-ins to quarterly OKRs.
